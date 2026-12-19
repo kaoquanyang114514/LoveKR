@@ -72,14 +72,24 @@ pbx = pbx.replace(
     "PRODUCT_BUNDLE_IDENTIFIER = org.love2d.love;",
     f"PRODUCT_BUNDLE_IDENTIFIER = {bundle_id};",
 )
+# The 11.5 project hardcodes absolute paths into iPhoneOS8.1.sdk for every
+# framework and libz. Point them at the generic 'iPhoneOS.sdk' symlink which
+# always resolves to the active SDK on modern Xcode.
+pbx = pbx.replace("iPhoneOS8.1.sdk", "iPhoneOS.sdk")
 # modern SDKs ship libz.tbd, not libz.dylib
 pbx = pbx.replace("libz.dylib", "libz.tbd")
+# app product name -> desired name (this project = love-ios target only;
+# liblove.xcodeproj is a separate project so its liblove.a name is untouched)
+pbx = pbx.replace("PRODUCT_NAME = love;", f"PRODUCT_NAME = {app_name};")
 pbx_path.write_text(pbx)
 print("patched", pbx_path)
 
 # ---- 3. patch liblove.xcodeproj (deployment target sanity) ------------------
 libpbx_path = xcode_dir / "liblove.xcodeproj" / "project.pbxproj"
 libpbx = libpbx_path.read_text()
+# also normalize any hardcoded 8.1 SDK paths here
+libpbx = libpbx.replace("iPhoneOS8.1.sdk", "iPhoneOS.sdk")
+libpbx = libpbx.replace("libz.dylib", "libz.tbd")
 if "IPHONEOS_DEPLOYMENT_TARGET" not in libpbx:
     # insert into every iphoneos build configuration block
     libpbx = libpbx.replace(
