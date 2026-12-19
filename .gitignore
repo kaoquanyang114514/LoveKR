@@ -1,0 +1,6 @@
+# build artifacts
+build/
+dist/
+*.ipa
+!dist_repo/*.ipa
+.DS_Store
