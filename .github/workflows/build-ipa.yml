@@ -66,6 +66,11 @@ jobs:
           ls -la game_dl/
           echo "GAME_SIZE=$(stat -f %z game_dl/game.love)" >> "$GITHUB_ENV"
 
+      - name: Install build dependencies
+        run: |
+          python3 -m pip install --user Pillow || pip3 install --user Pillow || true
+          python3 -c "import PIL; print('Pillow', PIL.__version__)"
+
       - name: Build LÖVE iOS player + bundle game
         env:
           APP_NAME: ${{ env.APP_NAME }}
