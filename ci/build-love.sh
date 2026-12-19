@@ -80,16 +80,16 @@ xcodebuild \
   -target love-ios \
   -configuration Release \
   -sdk iphoneos \
-  -derivedDataPath "$WORK/derived" \
+  CONFIGURATION_BUILD_DIR="$WORK/build" \
   IPHONEOS_DEPLOYMENT_TARGET=13.0 \
   PRODUCT_NAME="$APP_NAME" \
   PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID" \
   MARKETING_VERSION="$MARKETING_VERSION" \
   CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-  build 2>&1 | tail -80
+  build 2>&1 | tail -100
 
-APP="$WORK/derived/Build/Products/Release-iphoneos/$APP_NAME.app"
-test -d "$APP" || { echo "FATAL: app not found at $APP"; ls "$WORK/derived/Build/Products/Release-iphoneos" || true; exit 1; }
+APP="$WORK/build/$APP_NAME.app"
+test -d "$APP" || { echo "FATAL: app not found at $APP"; ls "$WORK/build" || true; exit 1; }
 
 echo "== 6. bundle game.love into app Resources =="
 test -f "$ROOT/$GAME_LOVE" || { echo "FATAL: $ROOT/$GAME_LOVE missing"; exit 1; }
