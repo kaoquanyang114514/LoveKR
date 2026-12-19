@@ -1,0 +1,123 @@
+name: Build IPA
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+    inputs:
+      game_love_url:
+        description: '可选：直接指定 game.love 的下载 URL（留空则用 Release 里的 game-data，再退回测试包）'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+env:
+  APP_NAME: KRFL
+  BUNDLE_ID: com.fluid.krfl
+  MARKETING_VERSION: "8.0.5"
+  LOVE_VERSION: "11.5"
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: |
+          ls /Applications | grep Xcode
+          sudo xcode-select -s /Applications/Xcode_26.3.app || sudo xcode-select -s /Applications/Xcode.app
+          xcodebuild -version
+
+      - name: Fetch game.love (Release game-data > input URL > test game)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GAME_LOVE_URL: ${{ inputs.game_love_url }}
+        run: |
+          set -e
+          mkdir -p game_dl
+          # 1) explicit URL from workflow_dispatch
+          if [ -n "$GAME_LOVE_URL" ]; then
+            echo "using input url"
+            curl -fSL --retry 3 -o game_dl/game.love "$GAME_LOVE_URL"
+          else
+            # 2) game-data release: single file or split parts
+            if gh release view game-data --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              if gh release download game-data --repo "$GITHUB_REPOSITORY" --pattern "game.love" --dir game_dl 2>/dev/null && [ -s game_dl/game.love ]; then
+                echo "downloaded single game.love from release"
+              else
+                echo "trying split parts"
+                gh release download game-data --repo "$GITHUB_REPOSITORY" --pattern "game.love.part-*" --dir game_dl || true
+                if ls game_dl/game.love.part-* >/dev/null 2>&1; then
+                  cat game_dl/game.love.part-* > game_dl/game.love
+                  rm -f game_dl/game.love.part-*
+                fi
+              fi
+            fi
+          fi
+          # 3) fallback: test game committed to the repo
+          if [ ! -s game_dl/game.love ]; then
+            echo "no real game.love found; using test game"
+            cp game/test-game.love game_dl/game.love
+          fi
+          ls -la game_dl/
+          echo "GAME_SIZE=$(stat -f %z game_dl/game.love)" >> "$GITHUB_ENV"
+
+      - name: Build LÖVE iOS player + bundle game
+        env:
+          APP_NAME: ${{ env.APP_NAME }}
+          BUNDLE_ID: ${{ env.BUNDLE_ID }}
+          MARKETING_VERSION: ${{ env.MARKETING_VERSION }}
+          LOVE_VERSION: ${{ env.LOVE_VERSION }}
+          GAME_LOVE: game_dl/game.love
+        run: bash ci/build-love.sh
+
+      - name: Verify IPA structure
+        run: |
+          IPA=dist/${{ env.APP_NAME }}-unsigned.ipa
+          test -f "$IPA"
+          unzip -l "$IPA" | head -30
+          unzip -l "$IPA" | grep -E "\.app/|game\.love" | head -20
+          echo "IPA size: $(du -h "$IPA" | cut -f1)"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.APP_NAME }}-unsigned-ipa
+          path: dist/${{ env.APP_NAME }}-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Commit small IPA to repo (test builds only)
+        if: ${{ env.GAME_SIZE < 94371840 }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          mkdir -p dist_repo
+          cp dist/${{ env.APP_NAME }}-unsigned.ipa dist_repo/
+          git add dist_repo/${{ env.APP_NAME }}-unsigned.ipa
+          if git diff --cached --quiet; then
+            echo "IPA unchanged"
+          else
+            git commit -m "build: unsigned IPA artifact"
+            git push origin main
+          fi
+
+      - name: Upload big IPA to Release (split volumes)
+        if: ${{ env.GAME_SIZE >= 94371840 }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          IPA=dist/${{ env.APP_NAME }}-unsigned.ipa
+          STAMP=$(date +%Y%m%d%H%M%S)
+          mkdir split
+          # GitHub release assets are limited to 2 GiB per file; split at ~1.9 GiB
+          split -b 1900m -d "$IPA" "split/${{ env.APP_NAME }}-unsigned.ipa.$STAMP.part-"
+          gh release create "ipa-$STAMP" --repo "$GITHUB_REPOSITORY" \
+            --title "KRFL unsigned IPA $STAMP" \
+            --notes "自动构建的无签名 IPA。下载全部分卷后合并：cat KRFL-unsigned.ipa.*.part-* > KRFL-unsigned.ipa" || true
+          gh release upload "ipa-$STAMP" split/* --repo "$GITHUB_REPOSITORY" --clobber
