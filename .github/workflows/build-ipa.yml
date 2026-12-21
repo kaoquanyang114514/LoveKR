@@ -55,6 +55,13 @@ jobs:
                   cat game_dl/game.love.part-* > game_dl/game.love
                   rm -f game_dl/game.love.part-*
                 fi
+                # sanity: merged game.love must be ~3.87GB (39 parts x 100MB + tail)
+                MERGED=$(stat -f %z game_dl/game.love)
+                echo "merged game.love size: $MERGED"
+                if [ "$MERGED" -lt 4000000000 ]; then
+                  echo "FATAL: merged game.love too small ($MERGED) — a release part was missing during download (CDN propagation delay). Re-run this workflow."
+                  exit 1
+                fi
               fi
             fi
           fi
