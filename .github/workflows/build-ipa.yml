@@ -52,9 +52,9 @@ jobs:
                 echo "trying split parts (per-file, fault tolerant)"
                 # list assets via REST API (authoritative), download each file independently with retries
                 curl -sS -H "Authorization: token $GH_TOKEN" \
-                  "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/tags/game-data/assets?per_page=100" \
+                  "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/tags/game-data" \
                   -o /tmp/assets.json
-                PARTS=$(jq -r '[.[] | select(.name | startswith("game.love.part-")) | .name] | sort | .[]' /tmp/assets.json)
+                PARTS=$(jq -r '[.assets[] | select(.name | startswith("game.love.part-")) | .name] | sort | .[]' /tmp/assets.json)
                 echo "asset list: $(echo "$PARTS" | grep -c .) parts"
                 echo "$PARTS" | while read -r n; do
                   [ -z "$n" ] && continue
