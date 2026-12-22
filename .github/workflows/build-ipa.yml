@@ -60,17 +60,21 @@ jobs:
                   [ -z "$n" ] && continue
                   ok=0
                   for try in 1 2 3 4 5; do
-                    if gh release download game-data --repo "$GITHUB_REPOSITORY" --pattern "$n" --dir game_dl --clobber 2>/dev/null; then
+                    if gh release download game-data --repo "$GITHUB_REPOSITORY" --pattern "$n" --dir game_dl --clobber; then
                       ok=1; break
                     fi
                     echo "retry $try failed for $n"
                     sleep 8
                   done
-                  [ $ok -eq 0 ] && echo "WARN: $n failed after 5 attempts"
+                  if [ $ok -eq 0 ]; then echo "WARN: $n failed after 5 attempts"; fi
                 done
                 if ls game_dl/game.love.part-* >/dev/null 2>&1; then
                   cat game_dl/game.love.part-* > game_dl/game.love
                   rm -f game_dl/game.love.part-*
+                fi
+                if [ ! -s game_dl/game.love ]; then
+                  echo "FATAL: no game.love after download"
+                  exit 1
                 fi
                 # sanity: merged game.love must be ~3.87GB (39 parts x 100MB + tail)
                 MERGED=$(stat -f %z game_dl/game.love)
