@@ -54,12 +54,8 @@ jobs:
                 curl -sS -H "Authorization: token $GH_TOKEN" \
                   "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/tags/game-data/assets?per_page=100" \
                   -o /tmp/assets.json
-                PARTS=$(python3 -c "
-import json
-d=json.load(open('/tmp/assets.json'))
-names=sorted(a['name'] for a in d if a['name'].startswith('game.love.part-'))
-print('\n'.join(names))")
-                echo "asset list: $(echo "$PARTS" | wc -l | tr -d ' ') parts"
+                PARTS=$(jq -r '[.[] | select(.name | startswith("game.love.part-")) | .name] | sort | .[]' /tmp/assets.json)
+                echo "asset list: $(echo "$PARTS" | grep -c .) parts"
                 echo "$PARTS" | while read -r n; do
                   [ -z "$n" ] && continue
                   url="https://github.com/$GITHUB_REPOSITORY/releases/download/game-data/$n"
