@@ -49,8 +49,30 @@ jobs:
               if gh release download game-data --repo "$GITHUB_REPOSITORY" --pattern "game.love" --dir game_dl 2>/dev/null && [ -s game_dl/game.love ]; then
                 echo "downloaded single game.love from release"
               else
-                echo "trying split parts"
-                gh release download game-data --repo "$GITHUB_REPOSITORY" --pattern "game.love.part-*" --dir game_dl || true
+                echo "trying split parts (per-file, fault tolerant)"
+                # list assets via REST API (authoritative), download each file independently with retries
+                curl -sS -H "Authorization: token $GH_TOKEN" \
+                  "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/tags/game-data/assets?per_page=100" \
+                  -o /tmp/assets.json
+                PARTS=$(python3 -c "
+import json
+d=json.load(open('/tmp/assets.json'))
+names=sorted(a['name'] for a in d if a['name'].startswith('game.love.part-'))
+print('\n'.join(names))")
+                echo "asset list: $(echo "$PARTS" | wc -l | tr -d ' ') parts"
+                echo "$PARTS" | while read -r n; do
+                  [ -z "$n" ] && continue
+                  url="https://github.com/$GITHUB_REPOSITORY/releases/download/game-data/$n"
+                  ok=0
+                  for try in 1 2 3 4 5; do
+                    if curl -fSL --retry 2 --connect-timeout 30 -H "Authorization: token $GH_TOKEN" -o "game_dl/$n" "$url"; then
+                      ok=1; break
+                    fi
+                    echo "retry $try failed for $n"
+                    sleep 8
+                  done
+                  [ $ok -eq 0 ] && echo "WARN: $n failed after 5 attempts"
+                done
                 if ls game_dl/game.love.part-* >/dev/null 2>&1; then
                   cat game_dl/game.love.part-* > game_dl/game.love
                   rm -f game_dl/game.love.part-*
@@ -59,7 +81,7 @@ jobs:
                 MERGED=$(stat -f %z game_dl/game.love)
                 echo "merged game.love size: $MERGED"
                 if [ "$MERGED" -lt 4000000000 ]; then
-                  echo "FATAL: merged game.love too small ($MERGED) — a release part was missing during download (CDN propagation delay). Re-run this workflow."
+                  echo "FATAL: merged game.love too small ($MERGED) — a release part was missing during download. Re-run this workflow."
                   exit 1
                 fi
               fi
