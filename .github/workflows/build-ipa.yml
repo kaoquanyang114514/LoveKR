@@ -50,7 +50,7 @@ jobs:
                 echo "downloaded single game.love from release"
               else
                 echo "trying split parts (per-file, fault tolerant)"
-                # list assets via REST API (authoritative), download each file independently with retries
+                # list assets via REST API (authoritative)
                 curl -sS -H "Authorization: token $GH_TOKEN" \
                   "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/tags/game-data" \
                   -o /tmp/assets.json
@@ -58,10 +58,9 @@ jobs:
                 echo "asset list: $(echo "$PARTS" | grep -c .) parts"
                 echo "$PARTS" | while read -r n; do
                   [ -z "$n" ] && continue
-                  url="https://github.com/$GITHUB_REPOSITORY/releases/download/game-data/$n"
                   ok=0
                   for try in 1 2 3 4 5; do
-                    if curl -fSL --retry 2 --connect-timeout 30 -H "Authorization: token $GH_TOKEN" -o "game_dl/$n" "$url"; then
+                    if gh release download game-data --repo "$GITHUB_REPOSITORY" --pattern "$n" --dir game_dl --clobber 2>/dev/null; then
                       ok=1; break
                     fi
                     echo "retry $try failed for $n"
