@@ -67,6 +67,7 @@ ls "$LIBDIR"
 
 echo "== 3. patch project (bundle id, orientation, plist) =="
 python3 "$ROOT/ci/patch-love.py" "$WORK/love-src" "$BUNDLE_ID" "$APP_NAME" "$MARKETING_VERSION"
+python3 "$ROOT/ci/patch-boot-diag.py" "$WORK/love-src"
 
 echo "== 4. app icon =="
 ICON_DIR="love-src/platform/xcode/Images.xcassets/iOS AppIcon.appiconset"
