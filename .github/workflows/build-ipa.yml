@@ -149,3 +149,13 @@ jobs:
             --title "KRFL unsigned IPA $STAMP" \
             --notes "自动构建的无签名 IPA。下载全部分卷后合并：cat KRFL-unsigned.ipa.*.part-* > KRFL-unsigned.ipa" || true
           gh release upload "ipa-$STAMP" split/* --repo "$GITHUB_REPOSITORY" --clobber
+
+          # Also upload a tiny "app only" zip (executable + Info.plist) so a rebuild
+          # can be spliced into an existing IPA without re-downloading ~3.7GB.
+          APP="$GITHUB_WORKSPACE/build/love-work/build/${{ env.APP_NAME }}.app"
+          rm -rf apponly && mkdir -p "apponly/Payload/${{ env.APP_NAME }}.app"
+          cp "$APP/${{ env.APP_NAME }}" "$APP/Info.plist" "apponly/Payload/${{ env.APP_NAME }}.app/"
+          (cd apponly && zip -qry ../KRFL-apponly.zip Payload)
+          ls -la KRFL-apponly.zip
+          gh release upload "ipa-$STAMP" KRFL-apponly.zip --repo "$GITHUB_REPOSITORY" --clobber
+          echo "APPONLY_UPLOADED ipa-$STAMP"
